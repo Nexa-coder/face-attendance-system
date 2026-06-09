@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="mb-4 fw-bold">📈 Attendance Reports</h4>
+
+<!-- Filters -->
+<div class="card p-4 mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label">Student</label>
+      <select id="filterRoll" class="form-select">
+        <option value="">All Students</option>
+        {% for s in students %}
+        <option value="{{ s.roll_no }}">{{ s.name }} ({{ s.roll_no }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">From Date</label>
+      <input type="date" id="dateFrom" class="form-control"/>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">To Date</label>
+      <input type="date" id="dateTo" class="form-control"/>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button class="btn btn-primary flex-fill" onclick="loadReport()"><i class="fas fa-filter me-1"></i>Filter</button>
+      <button class="btn btn-outline-secondary" onclick="clearFilter()"><i class="fas fa-times"></i></button>
+    </div>
+  </div>
+</div>
+
+<!-- Summary badge -->
+<div id="summary" class="mb-3"></div>
+
+<!-- Table -->
+<div class="card">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+    <span>Attendance Records</span>
+    <button class="btn btn-sm btn-outline-success" onclick="exportCSV()"><i class="fas fa-download me-1"></i>Export CSV</button>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0" id="reportTable">
+      <thead class="table-light">
+        <tr><th>Name</th><th>Roll No</th><th>Branch</th><th>Year</th><th>Date</th><th>Time</th><th>Status</th></tr>
+      </thead>
+      <tbody id="reportBody">
+        <tr><td colspan="7" class="text-center text-muted py-4">Click Filter to load records.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let reportData = [];
+
+async function loadReport() {
+  const roll = document.getElementById('filterRoll').value;
+  const from = document.getElementById('dateFrom').value;
+  const to   = document.getElementById('dateTo').value;
+  const params = new URLSearchParams();
+  if (roll) params.append('roll_no', roll);
+  if (from) params.append('date_from', from);
+  if (to)   params.append('date_to', to);
+
+  const res = await fetch('/reports/data?' + params);
+  reportData = await res.json();
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById('reportBody');
+  if (!reportData.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No records found.</td></tr>';
+    document.getElementById('summary').innerHTML = '';
+    return;
+  }
+  tbody.innerHTML = reportData.map(r => `
+    <tr>
+      <td>${r.name}</td><td>${r.roll_no}</td><td>${r.branch}</td><td>${r.year}</td>
+      <td>${r.date}</td><td>${r.time}</td>
+      <td><span class="badge-present">${r.status}</span></td>
+    </tr>`).join('');
+  document.getElementById('summary').innerHTML =
+    `<div class="alert alert-info py-2">Showing <strong>${reportData.length}</strong> record(s).</div>`;
+}
+
+function clearFilter() {
+  document.getElementById('filterRoll').value = '';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value = '';
+  reportData = [];
+  document.getElementById('reportBody').innerHTML =
+    '<tr><td colspan="7" class="text-center text-muted py-4">Click Filter to load records.</td></tr>';
+  document.getElementById('summary').innerHTML = '';
+}
+
+function exportCSV() {
+  if (!reportData.length) return alert('No data to export.');
+  const headers = ['Name','Roll No','Branch','Year','Date','Time','Status'];
+  const rows = reportData.map(r => [r.name,r.roll_no,r.branch,r.year,r.date,r.time,r.status].join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'attendance_report.csv'; a.click();
+}
+
+window.onload = loadReport;
+</script>
+{% endblock %}

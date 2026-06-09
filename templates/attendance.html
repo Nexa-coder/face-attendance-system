@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="mb-4 fw-bold">📷 Mark Attendance</h4>
+<div class="row g-4">
+  <div class="col-md-7">
+    <div class="card p-4">
+      <h6 class="fw-bold mb-3">Live Camera</h6>
+      <div id="videoBox" class="mb-3 text-center">
+        <video id="video" width="100%" height="360" autoplay style="display:block;border-radius:8px;"></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary flex-fill" id="startBtn" onclick="startCamera()"><i class="fas fa-video me-2"></i>Start Camera</button>
+        <button class="btn btn-success flex-fill" id="scanBtn" onclick="startScanning()" disabled><i class="fas fa-search me-2"></i>Start Scanning</button>
+        <button class="btn btn-outline-secondary" onclick="stopAll()"><i class="fas fa-stop"></i></button>
+      </div>
+      <div class="mt-2 text-muted small" id="statusLine">Click "Start Camera" to begin.</div>
+    </div>
+  </div>
+
+  <div class="col-md-5">
+    <div class="card p-4 h-100">
+      <h6 class="fw-bold mb-3">Recognition Results</h6>
+      <div id="results" class="d-flex flex-column gap-2">
+        <div class="text-muted text-center py-5"><i class="fas fa-camera fa-2x mb-2 d-block opacity-25"></i>Results will appear here</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stream = null, scanning = false, interval = null;
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('scanBtn').disabled = false;
+    document.getElementById('statusLine').textContent = 'Camera ready. Click "Start Scanning".';
+  } catch(e) {
+    document.getElementById('statusLine').textContent = 'Camera error: ' + e.message;
+  }
+}
+
+function startScanning() {
+  if (!stream) return;
+  scanning = true;
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('statusLine').innerHTML = '<i class="fas fa-circle text-danger me-1"></i>Scanning... (every 3 seconds)';
+  interval = setInterval(scanFrame, 3000);
+  scanFrame();
+}
+
+function stopAll() {
+  scanning = false;
+  clearInterval(interval);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('statusLine').textContent = 'Stopped.';
+}
+
+async function scanFrame() {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const image = canvas.toDataURL('image/jpeg');
+
+  const res = await fetch('/mark_attendance', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image })
+  });
+  const data = await res.json();
+
+  const container = document.getElementById('results');
+  if (!data.success) {
+    addResult(container, '❌', data.message, 'danger');
+    return;
+  }
+  data.results.forEach(r => {
+    const isOk = r.message.startsWith('✅');
+    const isInfo = r.message.startsWith('ℹ️');
+    addResult(container, isOk ? '✅' : isInfo ? 'ℹ️' : '❌',
+      `<strong>${r.name}</strong> (${r.roll_no})<br><small>${r.message}</small>`,
+      isOk ? 'success' : isInfo ? 'info' : 'danger');
+  });
+}
+
+function addResult(container, icon, html, type) {
+  // Remove placeholder
+  const ph = container.querySelector('.text-muted');
+  if (ph) ph.remove();
+
+  const time = new Date().toLocaleTimeString();
+  const div = document.createElement('div');
+  div.className = `alert alert-${type} py-2 px-3 mb-0`;
+  div.innerHTML = `${html} <span class="float-end text-muted small">${time}</span>`;
+  container.prepend(div);
+
+  // Keep only last 10
+  while (container.children.length > 10) container.removeChild(container.lastChild);
+}
+
+window.onload = startCamera;
+</script>
+{% endblock %}

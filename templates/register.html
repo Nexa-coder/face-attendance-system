@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="mb-4 fw-bold">👤 Register New Student</h4>
+<div class="row g-4">
+  <!-- Form -->
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h6 class="fw-bold mb-3">Student Details</h6>
+      <div class="mb-3">
+        <label class="form-label">Roll Number *</label>
+        <input type="text" id="roll_no" class="form-control" placeholder="e.g. BCA2021001"/>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Full Name *</label>
+        <input type="text" id="name" class="form-control" placeholder="Student full name"/>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Branch *</label>
+        <select id="branch" class="form-select">
+          <option value="">Select branch</option>
+          <option>BCA</option><option>MCA</option><option>B.Sc CS</option><option>B.Tech CS</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Year *</label>
+        <select id="year" class="form-select">
+          <option value="">Select year</option>
+          <option>1st Year</option><option>2nd Year</option><option>3rd Year</option>
+        </select>
+      </div>
+      <button class="btn btn-primary w-100" onclick="captureAndRegister()">
+        <i class="fas fa-user-check me-2"></i>Capture Face & Register
+      </button>
+    </div>
+  </div>
+
+  <!-- Camera -->
+  <div class="col-md-7">
+    <div class="card p-4">
+      <h6 class="fw-bold mb-3">Face Capture</h6>
+      <div id="videoBox" class="mb-3 text-center" style="background:#111;border-radius:12px;overflow:hidden;">
+        <video id="video" width="100%" height="340" autoplay style="display:block;"></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary flex-fill" onclick="startCamera()"><i class="fas fa-video me-2"></i>Start Camera</button>
+        <button class="btn btn-outline-secondary flex-fill" onclick="stopCamera()"><i class="fas fa-stop me-2"></i>Stop Camera</button>
+      </div>
+      <div id="preview" class="mt-3" style="display:none;">
+        <p class="text-muted small mb-1">Captured image:</p>
+        <img id="previewImg" style="width:100%;border-radius:8px;"/>
+      </div>
+      <div id="msg" class="mt-3"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stream = null;
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    document.getElementById('video').srcObject = stream;
+  } catch(e) {
+    showMsg('Could not access camera: ' + e.message, 'danger');
+  }
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+function captureFrame() {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  return canvas.toDataURL('image/jpeg');
+}
+
+async function captureAndRegister() {
+  const roll_no = document.getElementById('roll_no').value.trim();
+  const name    = document.getElementById('name').value.trim();
+  const branch  = document.getElementById('branch').value;
+  const year    = document.getElementById('year').value;
+
+  if (!roll_no || !name || !branch || !year) {
+    return showMsg('Please fill all fields.', 'warning');
+  }
+  if (!stream) {
+    return showMsg('Please start the camera first.', 'warning');
+  }
+
+  const image = captureFrame();
+  document.getElementById('previewImg').src = image;
+  document.getElementById('preview').style.display = 'block';
+  showMsg('<i class="fas fa-spinner fa-spin me-2"></i>Processing...', 'info');
+
+  const res = await fetch('/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roll_no, name, branch, year, image })
+  });
+  const data = await res.json();
+  showMsg(data.message, data.success ? 'success' : 'danger');
+  if (data.success) {
+    document.getElementById('roll_no').value = '';
+    document.getElementById('name').value = '';
+    document.getElementById('branch').value = '';
+    document.getElementById('year').value = '';
+  }
+}
+
+function showMsg(msg, type) {
+  document.getElementById('msg').innerHTML =
+    `<div class="alert alert-${type} py-2">${msg}</div>`;
+}
+
+window.onload = startCamera;
+</script>
+{% endblock %}
